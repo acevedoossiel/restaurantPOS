@@ -1,0 +1,490 @@
+<!--<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mesero - Barbacoa Jan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 p-4" onload="actualizarEstadoMesas()">
+    <div id="vista-mesas">
+        <h1 class="text-2xl font-black text-center mb-6 uppercase text-gray-700">Barbacoa Jan 🐐</h1>
+        <div class="grid grid-cols-2 gap-4">
+            <button id="m1" onclick="irAMenu(1)"
+                class="bg-white border-b-4 border-green-500 text-green-600 h-28 rounded-2xl text-xl font-bold shadow-md">MESA
+                1</button>
+            <button id="m2" onclick="irAMenu(2)"
+                class="bg-white border-b-4 border-green-500 text-green-600 h-28 rounded-2xl text-xl font-bold shadow-md">MESA
+                2</button>
+            <button id="m3" onclick="irAMenu(3)"
+                class="bg-white border-b-4 border-green-500 text-green-600 h-28 rounded-2xl text-xl font-bold shadow-md">MESA
+                3</button>
+            <button id="m4" onclick="irAMenu(4)"
+                class="bg-white border-b-4 border-green-500 text-green-600 h-28 rounded-2xl text-xl font-bold shadow-md">MESA
+                4</button>
+        </div>
+    </div>
+
+    <div id="vista-menu" class="hidden">
+        <div class="flex justify-between items-center mb-4">
+            <button id="btn-atras"
+                class="bg-gray-800 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest">←
+                Atrás</button>
+            <span id="label-mesa" class="text-xl font-black text-blue-600"></span>
+        </div>
+
+        <div id="grid-botones" class="grid grid-cols-2 gap-3 mb-6"></div>
+
+        <div class="bg-white p-4 rounded-2xl shadow-xl border-t-4 border-blue-600">
+            <h3 class="text-[10px] font-black text-gray-400 uppercase mb-2 tracking-widest">Resumen Actual:</h3>
+            <ul id="lista-orden" class="mb-4 text-sm font-bold text-gray-800 space-y-1"></ul>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="enviarComanda()"
+                    class="bg-blue-600 text-white py-4 rounded-xl font-black text-xs uppercase shadow-md">Enviar
+                    📩</button>
+                <button onclick="cobrar()"
+                    class="bg-red-600 text-white py-4 rounded-xl font-black text-xs uppercase shadow-md">Cobrar
+                    💰</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        const API = CONFIG.API_URL;
+        let mesaSel = 0, itemsEnDB = [], itemsNuevos = [];
+
+        async function actualizarEstadoMesas() {
+            try {
+                const res = await fetch(`${API}/mesas_activas`);
+                const ocupadas = await res.json();
+                ocupadas.forEach(m => {
+                    const b = document.getElementById(`m${m}`);
+                    if (b) {
+                        b.classList.replace('border-green-500', 'border-red-500');
+                        b.classList.replace('text-green-600', 'text-red-600');
+                    }
+                });
+            } catch (e) { console.error("Error al actualizar mesas", e); }
+        }
+
+        async function irAMenu(n) {
+            mesaSel = n;
+            document.getElementById('label-mesa').innerText = `MESA ${n}`;
+            document.getElementById('vista-mesas').classList.add('hidden');
+            document.getElementById('vista-menu').classList.remove('hidden');
+
+            const res = await fetch(`${API}/cuenta/${n}`);
+            itemsEnDB = await res.json();
+            actualizarResumen();
+            mostrarCategorias();
+        }
+
+        async function mostrarCategorias() {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => location.reload();
+            g.innerHTML = '<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">Categorías</p>';
+
+            try {
+                const res = await fetch(`${API}/api/categorias`);
+                const categorias = await res.json();
+
+                categorias.forEach(c => {
+                    const btn = document.createElement('button');
+                    btn.className = "bg-blue-500 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95 transition-transform";
+                    btn.innerText = c.nombre;
+                    // CORREGIDO: Sin espacios en el nombre de la función
+                    btn.onclick = () => mostrarSubOProductos(c.id, c.nombre);
+                    g.appendChild(btn);
+                });
+            } catch (e) { console.error("Error cargando categorías", e); }
+        }
+
+        async function mostrarSubOProductos(catId, catNombre) {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => mostrarCategorias();
+            g.innerHTML = `<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">${catNombre}</p>`;
+
+            try {
+                // 1. Buscamos si hay subcategorías (ej. Refrescos)
+                const resSub = await fetch(`${API}/api/subcategorias/${catId}`);
+                const subcategorias = await resSub.json();
+
+                // 2. Buscamos si hay productos directos en esta categoría (ej. Café)
+                const resMenu = await fetch(`${API}/api/menu_admin`);
+                const menuTotal = await resMenu.json();
+
+                // Filtramos productos que pertenecen a esta categoría pero NO tienen subcategoría (subcategoria_id == 0)
+                const productosDirectos = menuTotal.filter(p =>
+                    Number(p.categoria_id) === Number(catId) && Number(p.subcategoria_id || 0) === 0
+                );
+
+                // PINTAMOS SUBCATEGORÍAS (NARANJA)
+                subcategorias.forEach(s => {
+                    const btn = document.createElement('button');
+                    btn.className = "bg-orange-500 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95 transition-transform";
+                    btn.innerText = s.nombre;
+                    btn.onclick = () => mostrarProductosDeSub(s.id, catId, s.nombre);
+                    g.appendChild(btn);
+                });
+
+                // PINTAMOS PRODUCTOS DIRECTOS (VERDE)
+                productosDirectos.forEach(p => {
+                    const btn = document.createElement('button');
+                    btn.className = "bg-green-600 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95 transition-transform";
+                    btn.innerHTML = `${p.nombre}<br><span class="text-[10px] opacity-80">$${p.precio}</span>`;
+                    btn.onclick = () => add(p.nombre);
+                    g.appendChild(btn);
+                });
+
+                if (subcategorias.length === 0 && productosDirectos.length === 0) {
+                    g.innerHTML += `<p class="col-span-2 text-center text-gray-500 py-10 font-bold italic">Vacío por ahora</p>`;
+                }
+
+            } catch (e) {
+                console.error("Error en vista híbrida:", e);
+            }
+        }
+
+        async function mostrarProductosDeSub(subId, catId, subNombre) {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => mostrarSubOProductos(catId, "");
+            cargarProductosFinales(catId, subId, subNombre);
+        }
+
+        async function cargarProductosFinales(catId, subId, titulo) {
+            const g = document.getElementById('grid-botones');
+            g.innerHTML = `<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">${titulo}</p>`;
+
+            try {
+                const res = await fetch(`${API}/api/menu_admin`);
+                const menuTotal = await res.json();
+
+                // Aquí solo filtramos por la subcategoría específica
+                const productosFiltrados = menuTotal.filter(p => Number(p.subcategoria_id) === Number(subId));
+
+                productosFiltrados.forEach(p => {
+                    const btn = document.createElement('button');
+                    btn.className = "bg-green-600 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95 transition-transform";
+                    btn.innerHTML = `${p.nombre}<br><span class="text-[10px] opacity-80">$${p.precio}</span>`;
+                    btn.onclick = () => add(p.nombre);
+                    g.appendChild(btn);
+                });
+            } catch (e) {
+                console.error("Error en productos finales:", e);
+            }
+        }
+
+        function add(nombreProducto) {
+            // El 'base' ahora es el nombre del producto para buscar su precio en la DB al cobrar
+            itemsNuevos.push({
+                display: nombreProducto,
+                base: nombreProducto
+            });
+            actualizarResumen();
+        }
+
+        function actualizarResumen() {
+            const todos = [...itemsEnDB, ...itemsNuevos.map(i => i.display)];
+            const conteo = {};
+            todos.forEach(x => conteo[x] = (conteo[x] || 0) + 1);
+            document.getElementById('lista-orden').innerHTML = Object.entries(conteo)
+                .map(([n, c]) => `<li><span class="text-blue-600 font-black">x${c}</span> ${n}</li>`).join('');
+        }
+
+        async function enviarComanda() {
+            if (!itemsNuevos.length) return;
+            const conteoNuevos = {};
+            itemsNuevos.forEach(x => conteoNuevos[x.display] = (conteoNuevos[x.display] || 0) + 1);
+            const textoCocina = `MESA ${mesaSel}:<br>` + Object.entries(conteoNuevos).map(([n, c]) => `x${c} ${n}`).join("<br>");
+
+            await fetch(`${API}/enviar_comanda`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mesa: mesaSel, items: itemsNuevos, textoCocina: textoCocina })
+            });
+            alert("Enviado a Cocina");
+            location.reload();
+        }
+
+        async function cobrar() {
+            const res = await fetch(`${API}/cerrar_cuenta`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mesa: mesaSel })
+            });
+            const d = await res.json();
+            alert("TOTAL A COBRAR: $" + d.total);
+            location.reload();
+        }
+    </script>
+</body>
+
+</html> -->
+<!--  -->
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mesero - Barbacoa Jan</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 p-4 pb-20" onload="actualizarEstadoMesas()">
+
+    <div id="vista-mesas">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-black uppercase text-gray-700">Barbacoa Jan 🐐</h1>
+            <button onclick="gestionarMesas()"
+                class="bg-gray-800 text-white px-3 py-2 rounded-xl text-[10px] font-black uppercase italic">Config
+                Mesas</button>
+        </div>
+        <div id="contenedor-mesas" class="grid grid-cols-2 gap-4">
+        </div>
+    </div>
+
+    <div id="vista-menu" class="hidden">
+        <div class="flex justify-between items-center mb-4">
+            <button id="btn-atras"
+                class="bg-gray-800 text-white px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest">←
+                Atrás</button>
+            <span id="label-mesa" class="text-xl font-black text-blue-600"></span>
+        </div>
+
+        <div id="grid-botones" class="grid grid-cols-2 gap-3 mb-6"></div>
+
+        <div class="bg-white p-4 rounded-2xl shadow-xl border-t-4 border-blue-600 sticky bottom-4">
+            <h3 class="text-[10px] font-black text-gray-400 uppercase mb-2 tracking-widest italic">Resumen por enviar:
+            </h3>
+            <ul id="lista-orden" class="mb-4 text-sm font-bold text-gray-800 space-y-2"></ul>
+
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="abrirConfirmacion()"
+                    class="bg-blue-600 text-white py-4 rounded-xl font-black text-xs uppercase shadow-md active:scale-95">Enviar
+                    📩</button>
+                <button onclick="cobrar()"
+                    class="bg-red-600 text-white py-4 rounded-xl font-black text-xs uppercase shadow-md active:scale-95">Cobrar
+                    💰</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-confirmar"
+        class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-6">
+        <div class="bg-white w-full max-w-sm rounded-[2rem] p-8">
+            <h2 class="text-xl font-black text-center mb-4 uppercase">¿Confirmar Comanda?</h2>
+            <div id="resumen-final"
+                class="bg-gray-50 p-4 rounded-xl mb-6 text-sm font-bold text-gray-700 max-h-60 overflow-y-auto"></div>
+            <div class="flex gap-2">
+                <button onclick="cerrarModal()"
+                    class="flex-1 bg-gray-200 py-4 rounded-xl font-black text-xs uppercase">Corregir</button>
+                <button onclick="enviarComanda()"
+                    class="flex-1 bg-blue-600 text-white py-4 rounded-xl font-black text-xs uppercase shadow-lg">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        const API = CONFIG.API_URL;
+        let mesaSel = 0, itemsEnDB = [], itemsNuevos = [];
+
+        // 1. MESAS DINÁMICAS
+        async function actualizarEstadoMesas() {
+            try {
+                const resMesas = await fetch(`${API}/api/mesas`);
+                const mesas = await resMesas.json();
+                const resActivas = await fetch(`${API}/mesas_activas`);
+                const ocupadas = await resActivas.json();
+
+                const cont = document.getElementById('contenedor-mesas');
+                cont.innerHTML = mesas.map(m => {
+                    const esOcupada = ocupadas.includes(m);
+                    return `
+                        <button id="m${m}" onclick="irAMenu(${m})"
+                            class="h-28 rounded-2xl text-xl font-bold shadow-md border-b-4 transition-all active:scale-95
+                            ${esOcupada ? 'bg-white border-red-500 text-red-600' : 'bg-white border-green-500 text-green-600'}">
+                            MESA ${m}
+                        </button>`;
+                }).join('');
+            } catch (e) { console.error("Error al actualizar mesas", e); }
+        }
+
+        async function gestionarMesas() {
+            const accion = prompt("1. Agregar Mesa\n2. Eliminar Mesa\nEscribe el número:");
+            if (accion === "1") {
+                const n = prompt("Número de mesa:");
+                if (n) await fetch(`${API}/api/mesas`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numero: n }) });
+            } else if (accion === "2") {
+                const n = prompt("Número de mesa a borrar:");
+                if (n) {
+                    const res = await fetch(`${API}/api/mesas/${n}`, { method: 'DELETE' });
+                    if (!res.ok) { const err = await res.json(); alert(err.error); }
+                }
+            }
+            location.reload();
+        }
+
+        async function irAMenu(n) {
+            mesaSel = n;
+            itemsNuevos = []; // Limpiar orden nueva al entrar
+            document.getElementById('label-mesa').innerText = `MESA ${n}`;
+            document.getElementById('vista-mesas').classList.add('hidden');
+            document.getElementById('vista-menu').classList.remove('hidden');
+
+            const res = await fetch(`${API}/cuenta/${n}`);
+            itemsEnDB = await res.json();
+            actualizarResumen();
+            mostrarCategorias();
+        }
+
+        async function mostrarCategorias() {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => location.reload();
+            g.innerHTML = '<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">Categorías</p>';
+            const res = await fetch(`${API}/api/categorias`);
+            const categorias = await res.json();
+            categorias.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "bg-blue-500 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95";
+                btn.innerText = c.nombre;
+                btn.onclick = () => mostrarSubOProductos(c.id, c.nombre);
+                g.appendChild(btn);
+            });
+        }
+
+        async function mostrarSubOProductos(catId, catNombre) {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => mostrarCategorias();
+            g.innerHTML = `<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">${catNombre}</p>`;
+            const resSub = await fetch(`${API}/api/subcategorias/${catId}`);
+            const subcategorias = await resSub.json();
+            const resMenu = await fetch(`${API}/api/menu_admin`);
+            const menuTotal = await resMenu.json();
+            const productosDirectos = menuTotal.filter(p => Number(p.categoria_id) === Number(catId) && Number(p.subcategoria_id || 0) === 0);
+
+            subcategorias.forEach(s => {
+                const btn = document.createElement('button');
+                btn.className = "bg-orange-500 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95";
+                btn.innerText = s.nombre;
+                btn.onclick = () => mostrarProductosDeSub(s.id, catId, s.nombre);
+                g.appendChild(btn);
+            });
+            productosDirectos.forEach(p => {
+                const btn = document.createElement('button');
+                btn.className = "bg-green-600 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95";
+                btn.innerHTML = `${p.nombre}<br><span class="text-[10px] opacity-80">$${p.precio}</span>`;
+                btn.onclick = () => add(p.nombre);
+                g.appendChild(btn);
+            });
+        }
+
+        async function mostrarProductosDeSub(subId, catId, subNombre) {
+            const g = document.getElementById('grid-botones');
+            document.getElementById('btn-atras').onclick = () => mostrarSubOProductos(catId, "");
+            g.innerHTML = `<p class="col-span-2 text-center text-gray-400 font-bold text-xs uppercase">${subNombre}</p>`;
+            const res = await fetch(`${API}/api/menu_admin`);
+            const menuTotal = await res.json();
+            const filtrados = menuTotal.filter(p => Number(p.subcategoria_id) === Number(subId));
+            filtrados.forEach(p => {
+                const btn = document.createElement('button');
+                btn.className = "bg-green-600 text-white p-5 rounded-2xl font-bold uppercase shadow-md active:scale-95";
+                btn.innerHTML = `${p.nombre}<br><span class="text-[10px] opacity-80">$${p.precio}</span>`;
+                btn.onclick = () => add(p.nombre);
+                g.appendChild(btn);
+            });
+        }
+
+        // 2. AGREGAR Y ELIMINAR PRODUCTOS DE LA ORDEN
+        function add(nombre) {
+            const existe = itemsNuevos.find(i => i.nombre === nombre);
+            if (existe) { existe.cant++; }
+            else { itemsNuevos.push({ nombre: nombre, cant: 1 }); }
+            actualizarResumen();
+        }
+
+        function cambiarCant(nombre, delta) {
+            const item = itemsNuevos.find(i => i.nombre === nombre);
+            if (item) {
+                item.cant += delta;
+                if (item.cant <= 0) {
+                    itemsNuevos = itemsNuevos.filter(i => i.nombre !== nombre);
+                }
+            }
+            actualizarResumen();
+        }
+
+        function actualizarResumen() {
+            const conteoDB = {};
+            itemsEnDB.forEach(x => conteoDB[x] = (conteoDB[x] || 0) + 1);
+
+            let html = Object.entries(conteoDB).map(([n, c]) => `
+                <li class="text-gray-400 italic">x${c} ${n} <small>(en cocina)</small></li>
+            `).join('');
+
+            html += itemsNuevos.map(i => `
+                <li class="flex justify-between items-center bg-blue-50 p-2 rounded-lg border border-blue-100">
+                    <span>${i.nombre}</span>
+                    <div class="flex items-center gap-3">
+                        <button onclick="cambiarCant('${i.nombre}', -1)" class="w-7 h-7 bg-white rounded-full shadow text-red-500">-</button>
+                        <span class="text-blue-600">x${i.cant}</span>
+                        <button onclick="cambiarCant('${i.nombre}', 1)" class="w-7 h-7 bg-white rounded-full shadow text-green-600">+</button>
+                    </div>
+                </li>
+            `).join('');
+            document.getElementById('lista-orden').innerHTML = html || '<p class="text-center text-gray-300 py-2">Vacío</p>';
+        }
+
+        // 3. CONFIRMACIÓN DE COMANDA
+        function abrirConfirmacion() {
+            if (!itemsNuevos.length) return;
+            const resumen = itemsNuevos.map(i => `• ${i.cant}x ${i.nombre}`).join('<br>');
+            document.getElementById('resumen-final').innerHTML = resumen;
+            document.getElementById('modal-confirmar').classList.remove('hidden');
+        }
+
+        function cerrarModal() { document.getElementById('modal-confirmar').classList.add('hidden'); }
+
+        async function enviarComanda() {
+            const itemsParaEnviar = [];
+            itemsNuevos.forEach(i => {
+                for (let k = 0; k < i.cant; k++) itemsParaEnviar.push({ display: i.nombre, base: i.nombre });
+            });
+
+            const textoCocina = `MESA ${mesaSel}:<br>` + itemsNuevos.map(i => `x${i.cant} ${i.nombre}`).join("<br>");
+
+            await fetch(`${API}/enviar_comanda`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mesa: mesaSel, items: itemsParaEnviar, textoCocina: textoCocina })
+            });
+            location.reload();
+        }
+
+        async function cobrar() {
+            const res = await fetch(`${API}/cerrar_cuenta`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mesa: mesaSel })
+            });
+            const d = await res.json();
+            alert("TOTAL A COBRAR: $" + d.total);
+            location.reload();
+        }
+
+        setInterval(async () => {
+        // Solo actualizamos si la vista de mesas es visible (no está en un menú)
+        const vistaMesas = document.getElementById('vista-mesas');
+        if (vistaMesas && !vistaMesas.classList.contains('hidden')) {
+            console.log("Sincronizando estado de mesas...");
+            await actualizarEstadoMesas(); 
+        }
+    }, 5000);
+    </script>
+</body>
+
+</html>

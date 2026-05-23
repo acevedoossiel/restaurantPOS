@@ -1,0 +1,113 @@
+<!-- <!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cocina 👩‍🍳</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-zinc-900 p-6 flex flex-col items-center">
+    <h1 class="text-zinc-500 font-bold mb-10 tracking-widest uppercase">Monitor de Cocina</h1>
+    <div class="bg-yellow-100 text-black p-8 rounded-sm shadow-2xl w-full max-w-sm">
+        <p class="text-center font-mono text-[10px] border-b border-black mb-4 pb-2">*** NUEVA COMANDA ***</p>
+        <div id="contenido" class="text-xl font-black font-mono uppercase text-center leading-tight">ESPERANDO...</div>
+        <p class="text-center font-mono text-[10px] border-t border-black mt-10 pt-2 text-zinc-400">--- FIN DE TICKET
+            ---</p>
+    </div>
+    <script src="config.js"></script>
+    <script>
+        const API = CONFIG.API_URL;
+        let ultima = "";
+        setInterval(async () => {
+            try {
+                const res = await fetch(`${API}/cocina`);
+                const data = await res.json();
+                if (data.comanda !== ultima) {
+                    document.getElementById('contenido').innerHTML = data.comanda;
+                    ultima = data.comanda;
+                    window.navigator.vibrate(500);
+                }
+            } catch (e) { }
+        }, 2000);
+    </script>
+</body>
+
+</html> -->
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cocina e Impresión 👩‍🍳</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+    @media print {
+        @page {
+            size: 80mm auto;
+            margin: 0;
+        }
+        body { 
+            background: white; 
+            margin: 0; 
+            padding: 0;
+            width: 80mm;
+        }
+        .no-print { display: none !important; }
+        .ticket {
+            width: 100% !important;
+            max-width: 100% !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: white !important;
+            padding: 5px !important;
+        }
+    }
+</style>
+</head>
+<body class="bg-zinc-900 p-6 flex flex-col items-center">
+    
+    <h1 class="text-zinc-500 font-bold mb-10 tracking-widest uppercase no-print">Monitor de Cocina / Impresora</h1>
+    
+    <div id="ticket-container" class="bg-yellow-100 text-black p-4 rounded-sm shadow-2xl w-full max-w-[58mm] ticket">
+        <p class="text-center font-mono text-[10px] border-b border-black mb-4 pb-2 italic">*** BARBACOA JAN ***</p>
+        <div id="contenido" class="ticket-text font-black font-mono uppercase text-center leading-tight">ESPERANDO PEDIDO...</div>
+        <p id="fecha-ticket" class="text-center font-mono text-[9px] mt-4"></p>
+        <p class="text-center font-mono text-[10px] border-t border-black mt-6 pt-2 text-zinc-400">--- FIN DE TICKET ---</p>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        const API = CONFIG.API_URL;
+        let ultima = "Esperando pedido...";
+
+        setInterval(async () => {
+            try {
+                const res = await fetch(`${API}/cocina`);
+                const data = await res.json();
+                
+                // Si el mensaje cambió y NO es el mensaje de espera
+                if (data.comanda !== ultima && data.comanda !== "Esperando pedido...") {
+                    
+                    document.getElementById('contenido').innerHTML = data.comanda;
+                    document.getElementById('fecha-ticket').innerText = new Date().toLocaleString();
+                    ultima = data.comanda;
+
+                    // Vibrar en móvil
+                    window.navigator.vibrate(500);
+
+                    // MANDAR A IMPRESORA AUTOMÁTICAMENTE
+                    // Solo imprimimos si es una comanda real o un cierre de cuenta
+                    if (data.comanda.includes("MESA")) {
+                        setTimeout(() => {
+                            window.print();
+                        }, 500);
+                    }
+                }
+            } catch (e) { }
+        }, 800);
+    </script>
+</body>
+</html>
